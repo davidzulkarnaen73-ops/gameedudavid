@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Froggy Math Jumps</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --water-color: rgba(28, 145, 192, 0.7);
+            --water-deep: rgba(10, 75, 110, 0.9);
+            --swamp-bg: #1a362a;
+        }
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            background-color: var(--swamp-bg);
+            margin: 0;
+            overflow: hidden;
+            touch-action: none; /* Prevent pull-to-refresh on mobile */
+            color: white;
+        }
+
+        h1, h2, h3, .math-font {
+            font-family: 'Fredoka One', cursive;
+        }
+
+        @media (orientation: portrait) {
+            .landscape-only { display: none !important; }
+            #game-container.mode-solo { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+            #game-container.mode-squad { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+            #game-container.mode-duel { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+        }
+        @media (orientation: landscape) {
+            .portrait-only { display: none !important; }
+            #game-container.mode-solo { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+            #game-container.mode-squad { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
+            #game-container.mode-duel { grid-template-columns: repeat(2, 1fr); grid-template-rows: 1fr; }
+        }
+
+        .fade-transition { transition: opacity 0.5s ease-in-out; }
+        .hidden-fade { opacity: 0; pointer-events: none; }
+        .visible-fade { opacity: 1; pointer-events: auto; }
+
+        .player-slice {
+            position: relative;
+            border-right: 2px solid rgba(255,255,255,0.1);
+            border-bottom: 2px solid rgba(255,255,255,0.1);
+            overflow: hidden;
+            background: linear-gradient(to bottom, transparent 40%, var(--water-color) 80%, var(--water-deep) 100%);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .leaf-row {
+            position: absolute;
+            width: 100%;
+            display: flex;
+            justify-content: space-evenly;
+            align-items: center;
+            padding: 0 2%;
+            z-index: 10;
+        }
+
+        .leaf-btn {
+            width: 100px;
+            height: 70px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 2rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8), -1px -1px 2px rgba(0,0,0,0.5);
+            cursor: pointer;
+            transition: transform 0.1s, filter 0.2s, background-color 0.2s;
+            position: relative;
+            font-family: 'Fredoka One', cursive;
+            
+            /* Reverted to CSS-based leaf styling */
+            background-color: #22c55e; /* Tailwind green-500 */
+            border: none; /* Removed border */
+            border-radius: 50% 0 50% 0; /* Leaf shape */
+            box-shadow: 
+                inset -5px -5px 15px rgba(0,0,0,0.3), 
+                inset 5px 5px 15px rgba(255,255,255,0.3),
+                0 5px 10px rgba(0,0,0,0.5);
+            outline: none;
+            overflow: hidden;
+        }
+        
+        /* Removed the inner vein effect by deleting or commenting out the ::before pseudo-element */
+        /* .leaf-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 2px;
+            height: 100%;
+            background-color: #166534;
+            transform: rotate(-45deg);
+            opacity: 0.5;
+        } */
+
+        @media (max-width: 600px) {
+            .leaf-btn { width: 80px; height: 60px; font-size: 1.5rem; }
+        }
+
+        .leaf-btn:hover {
+            background-color: #4ade80; /* Tailwind green-400 */
+        }
+
+        .leaf-btn:active { 
+            transform: scale(0.9); 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+        
+        .leaf-btn.wrong-shake { 
+            animation: shake 0.4s; 
+            /* Adjusted wrong visual for CSS leaf */
+            background-color: #ef4444; /* Tailwind red-500 */
+            border-color: #991b1b;
+        }
+        
+        @media (max-width: 600px) {
+            .leaf-btn { width: 80px; height: 60px; font-size: 1.5rem; }
+        }
+
+        .leaf-btn:active { transform: scale(0.9); }
+        .leaf-btn.wrong-shake { 
+            animation: shake 0.4s; 
+            /* Red tint filter when wrong */
+            filter: drop-shadow(0 0 10px red) sepia(100%) hue-rotate(300deg) saturate(300%);
+        }
+
+        .frog-container {
+            position: absolute;
+            bottom: 2%; 
+            left: 50%;
+            width: 90px;
+            height: 90px;
+            margin-left: -45px; 
+            margin-bottom: 20px; 
+            z-index: 20;
+            transition: bottom 0.3s cubic-bezier(0.2, 0.8, 0.5, 1), transform 0.2s;
+            will-change: transform, bottom, left;
+        }
+
+        .frog-sprite {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: contain;
+            object-position: bottom center;
+            filter: drop-shadow(0 5px 5px rgba(0,0,0,0.5));
+            transition: transform 0.3s, opacity 0.3s;
+            will-change: transform, opacity;
+        }
+
+        .jumping .frog-sprite {
+            transform: translateY(-40px) scale(1.1);
+        }
+
+        .grass-container {
+            position: absolute;
+            bottom: -5px;
+            width: 100%;
+            height: 70px;
+            display: flex;
+            justify-content: space-around;
+            overflow: hidden;
+            z-index: 30;
+            pointer-events: none;
+        }
+
+        .grass-blade {
+            width: 12px;
+            height: 100%;
+            background: linear-gradient(to top, #022c22, #22c55e);
+            border-radius: 50% 50% 0 0;
+            transform-origin: bottom center;
+            animation: sway 2.5s ease-in-out infinite alternate; 
+            filter: drop-shadow(0 2px 3px rgba(0,0,0,0.6));
+        }
+
+        #bg-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 25; 
+            pointer-events: none;
+        }
+
+        @keyframes sway {
+            0% { transform: rotate(-15deg) skewX(5deg); }
+            100% { transform: rotate(15deg) skewX(-5deg); }
+        }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px) rotate(-5deg); }
+            75% { transform: translateX(5px) rotate(5deg); }
+        }
+
+        @keyframes splashRipple {
+            0% { transform: scale(0.1) translate(-50%, -50%); opacity: 1; border-width: 5px; }
+            100% { transform: scale(4) translate(-50%, -50%); opacity: 0; border-width: 1px; }
+        }
+
+        .dom-splash {
+            position: absolute;
+            border: 3px solid white;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: splashRipple 0.6s ease-out forwards;
+            z-index: 15;
+            width: 40px;
+            height: 20px;
+            transform-origin: center;
+        }
+
+        .glass-panel {
+            background: rgba(20, 40, 30, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        .theme-green { background: linear-gradient(to bottom, rgba(16,185,129,0.1), var(--water-color) 80%, var(--water-deep) 100%); }
+        .theme-blue { background: linear-gradient(to bottom, rgba(59,130,246,0.1), var(--water-color) 80%, var(--water-deep) 100%); }
+        .theme-purple { background: linear-gradient(to bottom, rgba(139,92,246,0.1), var(--water-color) 80%, var(--water-deep) 100%); }
+        .theme-red { background: linear-gradient(to bottom, rgba(239,68,68,0.1), var(--water-color) 80%, var(--water-deep) 100%); }
+    </style>
+</head>
+<body class="text-white select-none">
+
+    <canvas id="bg-canvas"></canvas>
+
+    <div class="absolute top-0 w-full p-4 z-50 flex justify-between pointer-events-none items-start">
+        <button id="btn-back-menu" class="pointer-events-auto p-3 bg-red-500/80 hover:bg-red-600 rounded-full backdrop-blur transition shadow-lg hidden-fade fade-transition mt-2">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+        </button>
+
+        <div class="flex gap-4 pointer-events-auto mt-2 ml-auto items-center">
+            <div id="game-timer-container" class="hidden-fade fade-transition">
+                <div class="glass-panel px-6 py-2 rounded-full font-bold text-3xl math-font text-yellow-300 drop-shadow-lg shadow-[0_0_15px_rgba(253,224,71,0.3)] min-w-[100px] text-center" id="game-timer">
+                    60s
+                </div>
+            </div>
+
+            <button id="btn-audio" class="p-3 bg-white/20 hover:bg-white/40 rounded-full backdrop-blur transition shadow-lg">
+                <svg id="icon-audio-off" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" clip-rule="evenodd"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path></svg>
+                <svg id="icon-audio-on" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+            </button>
+        </div>
+    </div>
+
+    <div id="main-menu" class="absolute inset-0 z-40 flex items-center justify-center fade-transition visible-fade bg-black/50 backdrop-blur-md p-4 overflow-y-auto">
+        <div class="glass-panel p-6 md:p-10 rounded-3xl w-full max-w-5xl flex flex-col md:flex-row items-center gap-8 md:gap-12 shadow-[0_0_50px_rgba(34,197,94,0.2)] my-auto">
+            
+            <div class="flex-1 text-center md:text-left flex flex-col items-center md:items-start w-full relative">
+                <img src="https://i.imgur.com/sfLxD6h.png" alt="Froggy Math Jumps Logo" class="w-full max-w-xs md:max-w-sm lg:max-w-md object-contain mb-8 drop-shadow-xl mx-auto md:mx-0 hover:scale-105 transition-transform duration-300" />
+                
+                <div class="relative w-full flex justify-center md:justify-start mt-2">
+                    <div class="absolute top-1/2 left-1/2 md:left-24 -translate-x-1/2 -translate-y-1/2 w-48 h-48 md:w-64 md:h-64 bg-emerald-500/30 rounded-full blur-3xl animate-pulse"></div>
+                    <img src="https://i.imgur.com/bw1HxyM.png" alt="Mascot Frog" class="relative z-10 w-56 h-56 md:w-72 md:h-72 object-contain drop-shadow-[0_20px_25px_rgba(0,0,0,0.5)] hover:scale-105 transition-transform duration-500" />
+                </div>
+            </div>
+
+            <div class="flex-1 w-full max-w-md mx-auto md:mx-0">
+                <div class="bg-black/30 backdrop-blur-xl p-6 md:p-8 rounded-3xl border border-white/10 shadow-2xl">
+                    <h2 class="text-2xl md:text-3xl font-bold text-white mb-6 text-center md:text-left border-b border-white/10 pb-4">Pilih Mode Permainan</h2>
+                    
+                    <div class="flex flex-col gap-4">
+                        <button class="mode-select-btn group relative px-6 py-5 bg-emerald-700/60 hover:bg-emerald-500 border border-emerald-400/40 rounded-2xl transition-all duration-300 overflow-hidden flex items-center justify-between shadow-lg hover:shadow-[0_0_20px_rgba(52,211,153,0.6)] hover:-translate-y-1" data-mode="solo">
+                            <div class="absolute inset-0 bg-gradient-to-r from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                            <div class="text-left relative z-10">
+                                <h3 class="text-3xl font-extrabold mb-1 group-hover:scale-105 transition-transform origin-left text-white tracking-wide">Solo</h3>
+                                <p class="text-sm font-semibold text-emerald-200">Main Sendiri (1 Pemain)</p>
+                            </div>
+                            <div class="text-4xl opacity-70 group-hover:opacity-100 group-hover:scale-125 transition-transform relative z-10 drop-shadow-md">👤</div>
+                        </button>
+                        
+                        <button class="mode-select-btn group relative px-6 py-5 bg-blue-700/60 hover:bg-blue-500 border border-blue-400/40 rounded-2xl transition-all duration-300 overflow-hidden flex items-center justify-between shadow-lg hover:shadow-[0_0_20px_rgba(96,165,250,0.6)] hover:-translate-y-1" data-mode="duel">
+                            <div class="absolute inset-0 bg-gradient-to-r from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                            <div class="text-left relative z-10">
+                                <h3 class="text-3xl font-extrabold mb-1 group-hover:scale-105 transition-transform origin-left text-white tracking-wide">Duel</h3>
+                                <p class="text-sm font-semibold text-blue-200">1 vs 1 (2 Pemain)</p>
+                            </div>
+                            <div class="text-4xl opacity-70 group-hover:opacity-100 group-hover:scale-125 transition-transform relative z-10 drop-shadow-md">⚔️</div>
+                        </button>
+                        
+                        <button class="mode-select-btn group relative px-6 py-5 bg-purple-700/60 hover:bg-purple-500 border border-purple-400/40 rounded-2xl transition-all duration-300 overflow-hidden flex items-center justify-between shadow-lg hover:shadow-[0_0_20px_rgba(167,139,250,0.6)] hover:-translate-y-1" data-mode="squad">
+                            <div class="absolute inset-0 bg-gradient-to-r from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                            <div class="text-left relative z-10">
+                                <h3 class="text-3xl font-extrabold mb-1 group-hover:scale-105 transition-transform origin-left text-white tracking-wide">Squad</h3>
+                                <p class="text-sm font-semibold text-purple-200">Pesta Katak (4 Pemain)</p>
+                            </div>
+                            <div class="text-4xl opacity-70 group-hover:opacity-100 group-hover:scale-125 transition-transform relative z-10 drop-shadow-md">🛡️</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-container" class="absolute inset-0 w-full h-full grid hidden-fade fade-transition z-20">
+        <!-- Player slices injected here -->
+    </div>
+
+    <div id="game-over-screen" class="absolute inset-0 z-50 flex items-center justify-center fade-transition hidden-fade bg-black/80 backdrop-blur-md p-4">
+        <div class="glass-panel p-8 rounded-3xl text-center max-w-lg w-full">
+            <h2 class="text-5xl text-yellow-400 mb-6 font-bold" id="go-title">Waktu Habis!</h2>
+            <div id="go-stats" class="text-xl mb-8 space-y-4 text-gray-200 flex flex-col items-center font-bold">
+                <!-- Stats injected here -->
+            </div>
+            
+            <div class="flex flex-col gap-3">
+                <button id="btn-restart" class="px-8 py-3 bg-green-500 hover:bg-green-400 rounded-full font-bold text-xl transition shadow-[0_0_15px_rgba(34,197,94,0.5)]">
+                    Main Lagi
+                </button>
+                
+                <button id="btn-ai-tutor" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 rounded-full font-bold text-lg transition shadow-[0_0_15px_rgba(79,70,229,0.5)] w-full flex items-center justify-center gap-2">
+                    ✨ Minta Saran Guru AI
+                </button>
+            </div>
+            
+            <div id="ai-feedback-container" class="mt-6 hidden fade-transition opacity-0">
+                <div class="bg-indigo-900/60 border border-indigo-400/50 p-5 rounded-2xl relative text-left">
+                    <div class="absolute -top-5 -left-4 text-5xl drop-shadow-md animate-bounce">🤖</div>
+                    <h4 class="text-indigo-300 font-bold mb-2 ml-8 text-sm uppercase tracking-wider">Pesan Guru AI</h4>
+                    <p id="ai-feedback-text" class="text-md text-indigo-50 ml-8 leading-relaxed font-medium">Memanggil Guru AI...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const audioSys = {
+            ctx: null,
+            enabled: true,
+            bgmOscillators: [],
+            bgmInterval: null,
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            },
+            playTone(freq, type, duration, vol=0.1) {
+                if (!this.enabled || !this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+                    
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) { console.warn("Audio play failed:", e); }
+            },
+            playJump() {
+                this.playTone(350, 'sine', 0.1, 0.15);
+                setTimeout(() => this.playTone(550, 'sine', 0.15, 0.1), 50);
+            },
+            playSplash() {
+                if (!this.enabled || !this.ctx) return;
+                try {
+                    const bufferSize = this.ctx.sampleRate * 0.3;
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                    
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+                    
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 600;
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+
+                    noise.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    noise.start();
+                } catch(e) {}
+            },
+            playCorrect() {
+                this.playTone(600, 'triangle', 0.1, 0.1);
+                setTimeout(() => this.playTone(800, 'triangle', 0.2, 0.1), 100);
+            },
+            playWrong() {
+                this.playTone(200, 'sawtooth', 0.3, 0.15);
+                setTimeout(() => this.playTone(150, 'sawtooth', 0.4, 0.15), 150);
+            },
+            startBGM() {
+                if (this.bgmInterval) return;
+                this.init();
+                const playNote = () => {
+                    if (!this.enabled) return;
+                    this.playTone(80, 'triangle', 0.5, 0.05);
+                    setTimeout(() => this.playTone(120, 'sine', 0.3, 0.03), 500);
+                };
+                playNote();
+                this.bgmInterval = setInterval(playNote, 1000);
+            },
+            stopBGM() {
+                clearInterval(this.bgmInterval);
+                this.bgmInterval = null;
+            },
+            toggle() {
+                this.enabled = !this.enabled;
+                if (this.enabled) {
+                    this.init();
+                    this.startBGM();
+                } else {
+                    this.stopBGM();
+                }
+                document.getElementById('icon-audio-on').classList.toggle('hidden', !this.enabled);
+                document.getElementById('icon-audio-off').classList.toggle('hidden', this.enabled);
+            }
+        };
+
+        const aiSys = {
+            async getFeedback(score) {
+                const apiKey = ""; // API Key handled by Canvas environment
+                if (!apiKey && typeof process === 'undefined') {
+                    console.log("No API key provided, running fallback.");
+                }
+                
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                
+                const prompt = `Bertindaklah sebagai guru matematika SD yang ceria, energik, dan suportif bernama "Guru Bot". 
+                Berikan evaluasi singkat (maksimal 3 kalimat) untuk siswa kelas 6 SD yang baru saja bermain game perkalian cepat dan mendapat skor ${score}. 
+                Jika skornya rendah (di bawah 10), beri semangat agar terus mencoba. Jika tinggi, berikan pujian meriah. 
+                Di kalimat terakhir, berikan satu tips rahasia menghitung perkalian cepat yang seru. Gunakan bahasa Indonesia yang santai dan mudah dipahami anak-anak.`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }]
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const result = await response.json();
+                    
+                    if (result.candidates && result.candidates.length > 0) {
+                        return result.candidates[0].content.parts[0].text;
+                    } else {
+                        return "Wah, koneksi ke ruang guru sedang terputus. Tetap semangat belajarnya ya!";
+                    }
+                } catch (error) {
+                    console.error("AI Error:", error);
+                    if (score > 20) return "Luar biasa! Skor kamu sangat tinggi. Pertahankan prestasimu dan terus berlatih perkalian ya, juara! (Tips: Perkalian 9 itu mudah, jumlah angka hasilnya selalu 9 loh, misal 9x3=27, 2+7=9!)";
+                    return "Maaf, Guru Bot sedang sibuk mengoreksi PR. Teruslah berlatih perkalian, kamu pasti bisa lebih baik lagi di ronde berikutnya!";
+                }
+            }
+        };
+
+        const canvasFx = {
+            canvas: document.getElementById('bg-canvas'),
+            ctx: null,
+            particles: [],
+            ripples: [],
+            width: 0,
+            height: 0,
+            running: false,
+            
+            init() {
+                this.ctx = this.canvas.getContext('2d');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                this.running = true;
+                this.loop();
+            },
+            resize() {
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.canvas.width = this.width;
+                this.canvas.height = this.height;
+            },
+            loop() {
+                if (!this.running) return;
+                
+                this.ctx.clearRect(0, 0, this.width, this.height);
+                
+                // Draw Rain
+                this.ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                if (Math.random() < 0.4) {
+                    this.particles.push({
+                        x: Math.random() * this.width,
+                        y: -10,
+                        speed: 15 + Math.random() * 10
+                    });
+                }
+                
+                for(let i=0; i < this.particles.length; i++) {
+                    let p = this.particles[i];
+                    p.y += p.speed;
+                    this.ctx.fillRect(p.x, p.y, 1.5, 12);
+                    
+                    if(p.y > this.height - (Math.random() * 50 + 20)) {
+                        this.ripples.push({
+                            x: p.x, 
+                            y: p.y, 
+                            radius: 1, 
+                            alpha: 0.5
+                        });
+                        this.particles.splice(i, 1);
+                        i--;
+                    }
+                }
+                
+                // Draw Ripples
+                this.ctx.lineWidth = 1.5;
+                for(let i=0; i < this.ripples.length; i++) {
+                    let r = this.ripples[i];
+                    r.radius += 0.8;
+                    r.alpha -= 0.02;
+                    
+                    if(r.alpha <= 0) {
+                        this.ripples.splice(i, 1);
+                        i--;
+                        continue;
+                    }
+                    
+                    this.ctx.strokeStyle = `rgba(255, 255, 255, ${r.alpha})`;
+                    this.ctx.beginPath();
+                    // Perspective ellipse
+                    this.ctx.ellipse(r.x, r.y, r.radius * 2, r.radius, 0, 0, Math.PI * 2);
+                    this.ctx.stroke();
+                }
+                
+                requestAnimationFrame(() => this.loop());
+            }
+        };
+
+        const GAME_DURATION = 60;
+        let gameState = {
+            mode: 'solo',
+            active: false,
+            timeLeft: GAME_DURATION,
+            timerInterval: null,
+            players: []
+        };
+
+        const themes = ['theme-green', 'theme-blue', 'theme-purple', 'theme-red'];
+        const frogImgUrl = 'https://i.imgur.com/xjqmXT6.png';
+
+        function initApp() {
+            canvasFx.init();
+            setupEventListeners();
+        }
+
+        function setupEventListeners() {
+            document.querySelectorAll('.mode-select-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const mode = e.currentTarget.dataset.mode;
+                    startGame(mode);
+                });
+            });
+
+            document.getElementById('btn-back-menu').addEventListener('click', backToMenu);
+            
+            document.getElementById('btn-audio').addEventListener('click', () => {
+                audioSys.toggle();
+            });
+
+            document.getElementById('btn-restart').addEventListener('click', () => {
+                hideGameOver();
+                startGame(gameState.mode);
+            });
+
+            document.getElementById('btn-ai-tutor').addEventListener('click', async () => {
+                const btn = document.getElementById('btn-ai-tutor');
+                const container = document.getElementById('ai-feedback-container');
+                const textEl = document.getElementById('ai-feedback-text');
+                
+                btn.classList.add('hidden');
+                container.classList.remove('hidden');
+                setTimeout(() => container.classList.add('opacity-100'), 50); // fade in
+                
+                // Use highest score for feedback
+                const highestScore = Math.max(...gameState.players.map(p => p.score));
+                const feedback = await aiSys.getFeedback(highestScore);
+                textEl.innerText = feedback;
+            });
+        }
+
+        function startGame(mode) {
+            audioSys.init();
+            if(audioSys.enabled && !audioSys.bgmInterval) audioSys.startBGM();
+
+            gameState.mode = mode;
+            gameState.active = true;
+            gameState.timeLeft = GAME_DURATION;
+            
+            let playerCount = 1;
+            if (mode === 'duel') playerCount = 2;
+            if (mode === 'squad') playerCount = 4;
+
+            gameState.players = [];
+            for (let i = 0; i < playerCount; i++) {
+                gameState.players.push({
+                    id: i,
+                    score: 0,
+                    correctAnswer: 0,
+                    isAnimating: false
+                });
+            }
+
+            // UI Transitions
+            document.getElementById('main-menu').classList.remove('visible-fade');
+            document.getElementById('main-menu').classList.add('hidden-fade');
+            
+            const gameContainer = document.getElementById('game-container');
+            gameContainer.className = `absolute inset-0 w-full h-full grid hidden-fade fade-transition z-20 mode-${mode}`;
+            gameContainer.innerHTML = ''; // Clear old
+
+            // Build Player Slices
+            gameState.players.forEach(p => {
+                const theme = themes[p.id % themes.length];
+                const sliceHtml = `
+                    <div class="player-slice ${theme}" id="slice-${p.id}">
+                        <!-- Top Area: Score -->
+                        <div class="text-3xl md:text-4xl font-bold math-font mt-12 md:mt-16 z-20 flex flex-col items-center drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">
+                            <span class="text-gray-200 text-sm md:text-lg mb-1 tracking-widest uppercase">Pemain ${p.id + 1}</span>
+                            <span class="text-yellow-400 drop-shadow-md">Skor: <span id="score-${p.id}">0</span></span>
+                        </div>
+                        
+                        <!-- Middle Area: Math Question -->
+                        <div class="text-5xl md:text-7xl font-extrabold math-font mt-4 md:mt-8 mb-auto z-20 bg-black/40 px-8 py-6 rounded-[2rem] border-2 border-white/20 backdrop-blur-sm shadow-xl flex items-center justify-center transform transition-transform mx-4" id="q-container-${p.id}">
+                            <span id="question-${p.id}">? x ?</span>
+                        </div>
+
+                        <!-- Bottom Area: Leaves & Frog -->
+                        <div class="leaf-row" style="bottom: 110px;" id="options-${p.id}">
+                            <!-- Buttons generated dynamically -->
+                        </div>
+                        
+                        <div class="frog-container" id="frog-${p.id}">
+                            <img src="${frogImgUrl}" class="frog-sprite">
+                        </div>
+
+                        <!-- Grass Decoration -->
+                        <div class="grass-container">
+                            ${Array(12).fill(0).map(() => `<div class="grass-blade" style="height: ${60 + Math.random()*40}%; animation-delay: ${-Math.random()*2}s;"></div>`).join('')}
+                        </div>
+                    </div>
+                `;
+                gameContainer.insertAdjacentHTML('beforeend', sliceHtml);
+            });
+
+            setTimeout(() => {
+                gameContainer.classList.remove('hidden-fade');
+                gameContainer.classList.add('visible-fade');
+                document.getElementById('btn-back-menu').classList.remove('hidden-fade');
+                document.getElementById('game-timer-container').classList.remove('hidden-fade');
+                
+                // Initialize questions
+                gameState.players.forEach(p => generateQuestion(p.id));
+                
+                // Start Timer
+                updateTimerDisplay();
+                gameState.timerInterval = setInterval(gameTick, 1000);
+            }, 500);
+        }
+
+        function generateQuestion(playerId) {
+            if (!gameState.active) return;
+            
+            const p = gameState.players[playerId];
+            // Increase difficulty slightly with score
+            const maxMult = p.score > 20 ? 12 : (p.score > 10 ? 10 : 8);
+            
+            const num1 = Math.floor(Math.random() * maxMult) + 2; 
+            const num2 = Math.floor(Math.random() * maxMult) + 2;
+            p.correctAnswer = num1 * num2;
+            
+            document.getElementById(`question-${playerId}`).innerText = `${num1} x ${num2}`;
+            
+            // Pop effect for question
+            const qCont = document.getElementById(`q-container-${playerId}`);
+            qCont.style.transform = 'scale(1.2)';
+            setTimeout(() => qCont.style.transform = 'scale(1)', 150);
+
+            // Generate options
+            let options = [p.correctAnswer];
+            while (options.length < 3) {
+                // Generate a plausible wrong answer (off by a bit, or common mistake)
+                let wrong;
+                if (Math.random() > 0.5) {
+                    wrong = (num1 + (Math.random()>0.5?1:-1)) * num2;
+                } else {
+                    wrong = p.correctAnswer + Math.floor(Math.random() * 10) - 5;
+                }
+                
+                if (wrong > 0 && !options.includes(wrong)) {
+                    options.push(wrong);
+                }
+            }
+            
+            // Shuffle
+            options.sort(() => Math.random() - 0.5);
+            
+            const optionsContainer = document.getElementById(`options-${playerId}`);
+            optionsContainer.innerHTML = '';
+            
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'leaf-btn';
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(playerId, opt, btn);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(playerId, selectedOpt, btnEl) {
+            if (!gameState.active) return;
+            const p = gameState.players[playerId];
+            if (p.isAnimating) return;
+            p.isAnimating = true;
+
+            const frogCont = document.getElementById(`frog-${playerId}`);
+            const frogSprite = frogCont.querySelector('.frog-sprite');
+            
+            // Hitung jarak lompatan dari posisi awal ke daun yang dipilih
+            const btnRect = btnEl.getBoundingClientRect();
+            const frogRect = frogCont.getBoundingClientRect();
+            
+            const fX = frogRect.left + frogRect.width / 2;
+            const fY = frogRect.bottom;
+            const bX = btnRect.left + btnRect.width / 2;
+            const bY = btnRect.top;
+            
+            const dX = bX - fX;
+            const dY = bY - fY + 25; // Penyesuaian agar pas di atas daun
+            
+            // Animasi lompatan awal ke daun
+            frogCont.style.transition = 'transform 0.3s linear';
+            frogSprite.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.5, 1)';
+            
+            audioSys.playJump();
+            
+            frogCont.style.transform = `translateX(${dX}px)`;
+            frogSprite.style.transform = `translateY(${dY}px) scale(0.9)`;
+
+            setTimeout(() => {
+                if (selectedOpt === p.correctAnswer) {
+                    // Jawaban Benar
+                    audioSys.playCorrect();
+                    p.score++;
+                    document.getElementById(`score-${playerId}`).innerText = p.score;
+                    
+                    createSplash(btnEl.getBoundingClientRect());
+                    
+                    // Selebrasi lompatan kecil di atas daun
+                    frogSprite.style.transition = 'transform 0.15s ease-out';
+                    frogSprite.style.transform = `translateY(${dY - 25}px) scale(1.1)`;
+                    
+                    setTimeout(() => {
+                        frogSprite.style.transition = 'transform 0.15s ease-in';
+                        frogSprite.style.transform = `translateY(${dY}px) scale(0.9)`;
+                        
+                        setTimeout(() => {
+                            // Melompat kembali ke titik awal
+                            frogCont.style.transition = 'transform 0.3s linear';
+                            frogSprite.style.transition = 'transform 0.3s cubic-bezier(0.5, 0, 0.8, 0.2)';
+                            
+                            frogCont.style.transform = `translateX(0)`;
+                            frogSprite.style.transform = `translateY(0) scale(1)`;
+                            
+                            setTimeout(() => {
+                                p.isAnimating = false;
+                                generateQuestion(playerId);
+                            }, 300);
+                        }, 200);
+                    }, 150);
+
+                } else {
+                    // Jawaban Salah
+                    audioSys.playWrong();
+                    audioSys.playSplash(); // Suara tenggelam
+                    btnEl.classList.add('wrong-shake');
+                    
+                    // Efek tenggelam perlahan
+                    frogSprite.style.transition = 'transform 0.6s ease-in, opacity 0.6s ease-in';
+                    frogSprite.style.transform = `translateY(${dY + 50}px) scale(0.5) rotate(20deg)`;
+                    frogSprite.style.opacity = '0';
+                    
+                    setTimeout(() => {
+                        btnEl.classList.remove('wrong-shake');
+                        
+                        // Kembalikan ke posisi awal secara sembunyi-sembunyi
+                        frogCont.style.transition = 'none';
+                        frogSprite.style.transition = 'none';
+                        frogCont.style.transform = `translateX(0)`;
+                        frogSprite.style.transform = `translateY(0) scale(1) rotate(0deg)`;
+                        
+                        // Munculkan (fade-in) katak di tempat semula
+                        setTimeout(() => {
+                            frogSprite.style.transition = 'opacity 0.3s ease-in';
+                            frogSprite.style.opacity = '1';
+                            
+                            setTimeout(() => {
+                                p.isAnimating = false;
+                                generateQuestion(playerId);
+                            }, 300);
+                        }, 50);
+                    }, 600);
+                }
+            }, 300);
+        }
+
+        function createSplash(rect) {
+            const splash = document.createElement('div');
+            splash.className = 'dom-splash';
+            // Calculate center of frog relative to viewport
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height; // Bottom of frog
+            
+            splash.style.left = `${x}px`;
+            splash.style.top = `${y}px`;
+            document.body.appendChild(splash);
+            
+            setTimeout(() => {
+                splash.remove();
+            }, 600);
+        }
+
+        function gameTick() {
+            gameState.timeLeft--;
+            updateTimerDisplay();
+            
+            if (gameState.timeLeft <= 0) {
+                endGame();
+            } else if (gameState.timeLeft <= 10) {
+                // Warning sound/tick
+                audioSys.playTone(400, 'square', 0.05, 0.05);
+                const timerEl = document.getElementById('game-timer');
+                timerEl.classList.add('text-red-500');
+                timerEl.classList.remove('text-yellow-300');
+                timerEl.style.transform = 'scale(1.1)';
+                setTimeout(() => timerEl.style.transform = 'scale(1)', 200);
+            }
+        }
+
+        function updateTimerDisplay() {
+            document.getElementById('game-timer').innerText = `${gameState.timeLeft}s`;
+        }
+
+        function endGame() {
+            gameState.active = false;
+            clearInterval(gameState.timerInterval);
+            
+            // Revert timer styling
+            const timerEl = document.getElementById('game-timer');
+            timerEl.classList.remove('text-red-500');
+            timerEl.classList.add('text-yellow-300');
+
+            // Hide UI elements
+            document.getElementById('btn-back-menu').classList.add('hidden-fade');
+            document.getElementById('game-timer-container').classList.add('hidden-fade');
+
+            const goScreen = document.getElementById('game-over-screen');
+            const statsContainer = document.getElementById('go-stats');
+            
+            // Prepare AI button state
+            document.getElementById('btn-ai-tutor').classList.remove('hidden');
+            const aiContainer = document.getElementById('ai-feedback-container');
+            aiContainer.classList.add('hidden');
+            aiContainer.classList.remove('opacity-100');
+            document.getElementById('ai-feedback-text').innerText = 'Memanggil Guru AI...';
+
+            let statsHtml = '';
+            
+            if (gameState.mode === 'solo') {
+                document.getElementById('go-title').innerText = "Waktu Habis!";
+                statsHtml = `<div class="text-3xl text-emerald-400">Skor Akhir: ${gameState.players[0].score}</div>`;
+            } else {
+                // Multiplayer Logic
+                let maxScore = -1;
+                let winners = [];
+                gameState.players.forEach(p => {
+                    if (p.score > maxScore) { maxScore = p.score; winners = [p.id]; }
+                    else if (p.score === maxScore) { winners.push(p.id); }
+                });
+
+                if (winners.length > 1) {
+                    document.getElementById('go-title').innerText = "Seri!";
+                } else {
+                    document.getElementById('go-title').innerText = `Pemain ${winners[0] + 1} Menang!`;
+                }
+
+                // Sort by score descending
+                let sortedPlayers = [...gameState.players].sort((a,b) => b.score - a.score);
+                
+                statsHtml = sortedPlayers.map((p, idx) => `
+                    <div class="flex justify-between w-full max-w-xs border-b border-gray-600 py-2 ${idx === 0 ? 'text-yellow-400 text-2xl' : 'text-gray-300'}">
+                        <span>Pemain ${p.id + 1}</span>
+                        <span>${p.score} pts</span>
+                    </div>
+                `).join('');
+            }
+            
+            statsContainer.innerHTML = statsHtml;
+            
+            goScreen.classList.remove('hidden-fade');
+            goScreen.classList.add('visible-fade');
+        }
+
+        function hideGameOver() {
+            document.getElementById('game-over-screen').classList.remove('visible-fade');
+            document.getElementById('game-over-screen').classList.add('hidden-fade');
+        }
+
+        function backToMenu() {
+            gameState.active = false;
+            clearInterval(gameState.timerInterval);
+            
+            document.getElementById('game-container').classList.remove('visible-fade');
+            document.getElementById('game-container').classList.add('hidden-fade');
+            
+            document.getElementById('btn-back-menu').classList.add('hidden-fade');
+            document.getElementById('game-timer-container').classList.add('hidden-fade');
+            
+            // Revert timer color if it was red
+            const timerEl = document.getElementById('game-timer');
+            timerEl.classList.remove('text-red-500');
+            timerEl.classList.add('text-yellow-300');
+            
+            setTimeout(() => {
+                document.getElementById('main-menu').classList.remove('hidden-fade');
+                document.getElementById('main-menu').classList.add('visible-fade');
+            }, 500);
+        }
+
+        // Run application
+        window.onload = initApp;
+
+    </script>
+</body>
+</html>
